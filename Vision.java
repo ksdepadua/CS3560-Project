@@ -41,65 +41,12 @@ public abstract class Vision {
      */
     protected abstract List<int[]> getVisibleSquares();
 
-    // ---------- Neighbor checks ----------
-
-    /**
-     * Checks the square to the north of the player.
-     *
-     * @param playerPosition the player's current square
-     * @return square to the north, or null if out of bounds
-     */
-    public Square checkNorth(Square playerPosition) {
-        if (playerRow - 1 >= 0) {
-            return map.getSquare(playerCol, playerRow - 1);
-        }
-        return null;
-    }
-
-    /**
-     * Checks the square to the south of the player.
-     *
-     * @param playerPosition the player's current square
-     * @return square to the south, or null if out of bounds
-     */
-    public Square checkSouth(Square playerPosition) {
-        if (playerRow + 1 < map.getHeight()) {
-            return map.getSquare(playerCol, playerRow + 1);
-        }
-        return null;
-    }
-
-    /**
-     * Checks the square to the west of the player.
-     *
-     * @param playerPosition the player's current square
-     * @return square to the west, or null if out of bounds
-     */
-    public Square checkWest(Square playerPosition) {
-        if (playerCol - 1 >= 0) {
-            return map.getSquare(playerCol - 1, playerRow);
-        }
-        return null;
-    }
-
-    /**
-     * Checks the square to the east of the player.
-     *
-     * @param playerPosition the player's current square
-     * @return square to the east, or null if out of bounds
-     */
-    public Square checkEast(Square playerPosition) {
-        if (playerCol + 1 < map.getWidth()) {
-            return map.getSquare(playerCol + 1, playerRow);
-        }
-        return null;
-    }
-
     // ---------- Closest searches ----------
 
     /**
      * Finds the path to the closest square with a food bonus.
-     * Ties broken by lowest movement cost, then furthest east.
+     * Closest means shortest path; ties are broken by lowest
+     * movement cost, then furthest east.
      *
      * @return path to closest food, or null if none found
      */
@@ -114,6 +61,26 @@ public abstract class Vision {
      */
     public Path closestWater() {
         return findClosest(sq -> hasAvailable(sq, WaterBonus.class), false);
+    }
+
+    /**
+     * Finds the path to the closest square with a repeating
+     * water bonus. Same closeness and tie-break rules as closestWater().
+     *
+     * @return path to closest repeating water, or null if none found
+     */
+    public Path closestRepeatingWater() {
+        return findClosest(sq -> hasAvailable(sq, WaterBonus.class, true), false);
+    }
+
+    /**
+     * Finds the path to the closest square with a repeating
+     * food bonus. Same closeness and tie-break rules as closestFood().
+     *
+     * @return path to closest repeating food, or null if none found
+     */
+    public Path closestRepeatingFood() {
+        return findClosest(sq -> hasAvailable(sq, FoodBonus.class, true), false);
     }
 
     /**
@@ -172,12 +139,14 @@ public abstract class Vision {
 
     /**
      * Finds the path to the square with the lowest movement cost.
+     * Ties are broken by the square furthest east.
      *
      * @return path to easiest square
      */
     public Path easiestPath() {
         Path best = null;
         int lowestCost = Integer.MAX_VALUE;
+        int bestCol = -1;
 
         for (int[] coord : getVisibleSquares()) {
             int r = coord[0], c = coord[1];
@@ -186,8 +155,10 @@ public abstract class Vision {
                 continue;
             }
             int cost = sq.getTerrain().getMovementCost();
-            if (cost < lowestCost) {
+            if (cost < lowestCost
+                    || (cost == lowestCost && c > bestCol)) {
                 lowestCost = cost;
+                bestCol = c;
                 best = buildPath(r, c);
             }
         }
@@ -206,8 +177,23 @@ public abstract class Vision {
      * @return true if an available item of that type is there
      */
     private boolean hasAvailable(Square sq, Class<? extends Item> type) {
+        return hasAvailable(sq, type, false);
+    }
+
+    /**
+     * Returns true if the square holds an untaken item of the given
+     * type, optionally only counting repeating items.
+     *
+     * @param sq            the square to check
+     * @param type          the bonus class to look for
+     * @param repeatingOnly if true, only repeating items count
+     * @return true if a matching item is there
+     */
+    private boolean hasAvailable(
+            Square sq, Class<? extends Item> type, boolean repeatingOnly) {
         for (Item item : sq.getItems()) {
-            if (type.isInstance(item) && !item.isTaken()) {
+            if (type.isInstance(item) && !item.isTaken()
+                    && (!repeatingOnly || item.isRepeating())) {
                 return true;
             }
         }
@@ -250,12 +236,22 @@ public abstract class Vision {
     }
 
     /**
-     * Returns true if path p is better than other:
-     * lower movement cost first, then further east.
+     * Returns true if path p is strictly better than other:
+     * shorter path first, then lower movement cost,
+     * then further east.
+     *
+     * @param p        the candidate path
+     * @param col      the candidate target's column
+     * @param other    the path to beat (may be null)
+     * @param otherCol the column of the path to beat
+     * @return true if p is better than other
      */
     private boolean isBetter(Path p, int col, Path other, int otherCol) {
         if (other == null) {
             return true;
+        }
+        if (p.getLength() != other.getLength()) {
+            return p.getLength() < other.getLength();
         }
         if (p.getTotalMovementCost() != other.getTotalMovementCost()) {
             return p.getTotalMovementCost() < other.getTotalMovementCost();
@@ -278,30 +274,13 @@ public abstract class Vision {
         int c = playerCol;
 
         while (r != targetRow || c != targetCol) {
-            Direction dir = null;
-            int nextR = r, nextC = c;
-
-            if (r > targetRow && c < targetCol) {
-                dir = Direction.NORTHEAST; nextR--; nextC++;
-            } else if (r < targetRow && c < targetCol) {
-                dir = Direction.SOUTHEAST; nextR++; nextC++;
-            } else if (r > targetRow && c > targetCol) {
-                dir = Direction.NORTHWEST; nextR--; nextC--;
-            } else if (r < targetRow && c > targetCol) {
-                dir = Direction.SOUTHWEST; nextR++; nextC--;
-            } else if (r > targetRow) {
-                dir = Direction.NORTH; nextR--;
-            } else if (r < targetRow) {
-                dir = Direction.SOUTH; nextR++;
-            } else if (c > targetCol) {
-                dir = Direction.WEST;  nextC--;
-            } else if (c < targetCol) {
-                dir = Direction.EAST;  nextC++;
-            }
-
-            if (dir == null) {
-                break;
-            }
+            // Step diagonally until lined up, then straight
+            Direction dir = Direction.fromDelta(
+                Integer.signum(targetRow - r),
+                Integer.signum(targetCol - c)
+            );
+            int nextR = r + dir.getDRow();
+            int nextC = c + dir.getDCol();
 
             Square next = map.getSquare(nextC, nextR);
             path.addMove(

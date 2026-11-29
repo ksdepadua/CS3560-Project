@@ -2,12 +2,23 @@
  * Decides how the player moves each turn.
  * Subclasses (CautiousBrain, GoalOrientedBrain) define the
  * strategy in makeMove(); this class provides the shared
- * movement helpers they both use.
+ * movement, resting, and camping helpers they both use.
+ *
+ * Subclasses must act only through these helpers (tryMove,
+ * moveEastCheapest, sidestep, rest, camp), never by calling
+ * player.move() or player.rest() directly. That way every
+ * action other than camping resets the camp counter.
  */
 public abstract class Brain {
 
-    protected String[] playerAttributes;
-    protected String bonuses;
+    /** Most turns in a row the player may camp on one source. */
+    protected static final int MAX_CAMP_TURNS = 6;
+
+    /** The other resource must be above this share of max to camp. */
+    protected static final double CAMP_OTHER_MIN = 0.25;
+
+    /** Turns in a row spent camping; reset by any other action. */
+    private int campTurns = 0;
 
     /**
      * Decides and performs the player's action for this turn.
@@ -72,24 +83,21 @@ public abstract class Brain {
             return false;
         }
         player.move(best);
+        campTurns = 0;
         return true;
     }
 
     /**
      * Returns true if resting this turn won't use up the
-     * player's last water or food.
+     * player's last water or food. Uses Player.restWaterCost()
+     * and restFoodCost(), so it matches what rest() will charge.
      *
      * @param player the player to check
      * @return true if resting is safe
      */
     protected boolean canRestSafely(Player player) {
-        Terrain t = player.getMap()
-            .getSquare(player.getCol(), player.getRow())
-            .getTerrain();
-        int waterCost = (int) Math.ceil(t.getWaterCost() / 2.0);
-        int foodCost  = (int) Math.ceil(t.getFoodCost()  / 2.0);
-        return player.getCurrentWater() > waterCost
-            && player.getCurrentFood()  > foodCost;
+        return player.getCurrentWater() - player.restWaterCost() >= 1
+            && player.getCurrentFood()  - player.restFoodCost()  >= 1;
     }
 
     /**
@@ -106,8 +114,121 @@ public abstract class Brain {
         Direction next = path.getPath().get(0);
         if (MapUtils.isSafeMove(player, next)) {
             player.move(next);
+            campTurns = 0;
             return true;
         }
         return false;
+    }
+
+    /**
+     * Rests for a reason other than camping (to rebuild strength,
+     * or as a last resort). Ends any camping streak.
+     *
+     * @param player the player who rests
+     */
+    protected void rest(Player player) {
+        campTurns = 0;
+        player.rest();
+    }
+
+    // ---------- Camping at repeating sources ----------
+
+    /**
+     * Returns true if the square holds a repeating, not-taken
+     * item of the given type (for example a repeating WaterBonus).
+     *
+     * @param sq   the square to check
+     * @param type the item class to look for
+     * @return true if such an item is there
+     */
+    protected boolean hasRepeating(Square sq, Class<? extends Item> type) {
+        for (Item item : sq.getItems()) {
+            if (type.isInstance(item) && item.isRepeating()
+                    && !item.isTaken()) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
+     * Returns true if the player should camp (rest in place) on
+     * its current square this turn. All of these must hold:
+     * the square has a repeating WaterBonus and water is below
+     * fillTarget of max, or a repeating FoodBonus and food is below
+     * fillTarget of max; the resource the square does not refill is
+     * above CAMP_OTHER_MIN of its max; resting is safe; and the
+     * player has camped fewer than MAX_CAMP_TURNS turns in a row.
+     *
+     * @param player     the player being controlled
+     * @param fillTarget camp until the resource reaches this share of max
+     * @return true if the player should camp
+     */
+    protected boolean shouldCamp(Player player, double fillTarget) {
+        if (campTurns >= MAX_CAMP_TURNS || !canRestSafely(player)) {
+            return false;
+        }
+        Square here = currentSquare(player);
+        boolean waterHere = hasRepeating(here, WaterBonus.class);
+        boolean foodHere  = hasRepeating(here, FoodBonus.class);
+
+        boolean needWater = waterHere
+            && player.getCurrentWater() < fillTarget * player.getMaxWater()
+            && (foodHere || player.getCurrentFood()
+                    > CAMP_OTHER_MIN * player.getMaxFood());
+        boolean needFood = foodHere
+            && player.getCurrentFood() < fillTarget * player.getMaxFood()
+            && (waterHere || player.getCurrentWater()
+                    > CAMP_OTHER_MIN * player.getMaxWater());
+        return needWater || needFood;
+    }
+
+    /**
+     * Camps for one turn: rests on the current square (the repeating
+     * bonus is collected again after the move, in Player.takeTurn)
+     * and counts the turn toward MAX_CAMP_TURNS.
+     *
+     * @param player the player who camps
+     */
+    protected void camp(Player player) {
+        Square here = currentSquare(player);
+        boolean waterHere = hasRepeating(here, WaterBonus.class);
+        boolean foodHere  = hasRepeating(here, FoodBonus.class);
+        if (waterHere && foodHere) {
+            Display.printEvent("Camping at an oasis (repeating water and food)");
+        } else if (waterHere) {
+            Display.printEvent("Camping at a stream (repeating water)");
+        } else {
+            Display.printEvent("Camping by a herd (repeating food)");
+        }
+        player.rest();
+        campTurns++;
+    }
+
+    /**
+     * Returns the square the player is standing on.
+     *
+     * @param player the player
+     * @return the player's current square
+     */
+    private Square currentSquare(Player player) {
+        return player.getMap().getSquare(player.getCol(), player.getRow());
+    }
+
+    /**
+     * Returns true if the player should rest because no safe move
+     * east, northeast, or southeast is possible, at least one of them
+     * is blocked only by low strength, and resting will not drop
+     * water or food to 0.
+     *
+     * @param player the player being controlled
+     * @return true if resting is the right call
+     */
+    protected boolean mustRestForStrength(Player player) {
+        boolean blockedByStrength =
+            MapUtils.isBlockedByStrength(player, Direction.EAST)
+            || MapUtils.isBlockedByStrength(player, Direction.NORTHEAST)
+            || MapUtils.isBlockedByStrength(player, Direction.SOUTHEAST);
+        return blockedByStrength && canRestSafely(player);
     }
 }

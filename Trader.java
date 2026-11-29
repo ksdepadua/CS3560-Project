@@ -85,6 +85,17 @@ public abstract class Trader extends Item {
 
     // ---------- Item overrides ----------
 
+    /**
+     * Does nothing: trading is handled by Player.conductTrade,
+     * not by collecting the trader like a bonus.
+     *
+     * @param player the player in the trader's square
+     */
+    @Override
+    public void applyTo(Player player) {
+        // No-op: see Player.conductTrade
+    }
+
     /** A trader is never used up. */
     @Override
     public boolean collect() {

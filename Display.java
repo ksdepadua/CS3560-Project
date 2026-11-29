@@ -11,6 +11,9 @@ public class Display {
 
     private static final int BAR_LENGTH = 10;
 
+    /** Milliseconds pause() waits; change with setDelay(). */
+    private static int delay = 600;
+
     /** Buffered events for the current turn. */
     private static final List<String> events = new ArrayList<>();
 
@@ -396,13 +399,25 @@ public class Display {
     }
 
     /**
-     * Pauses briefly between turns so the player can follow.
+     * Sets the delay used by pause(). Use 0 to disable pausing
+     * (for example in automated tests).
      *
-     * @param ms milliseconds to pause
+     * @param ms milliseconds to pause; negative values become 0
      */
-    public static void pause(int ms) {
+    public static void setDelay(int ms) {
+        delay = Math.max(0, ms);
+    }
+
+    /**
+     * Pauses briefly between turns so the player can follow.
+     * The length comes from setDelay() (default 600 ms).
+     */
+    public static void pause() {
+        if (delay <= 0) {
+            return;
+        }
         try {
-            Thread.sleep(ms);
+            Thread.sleep(delay);
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
         }

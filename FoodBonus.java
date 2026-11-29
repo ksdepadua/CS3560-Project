@@ -16,7 +16,7 @@ public class FoodBonus extends Item {
     public FoodBonus(
             String name, boolean repeating,
             Square position, int amount) {
-        super("food", repeating, position);
+        super(name, repeating, position);
         this.amount = amount;
     }
 
@@ -28,5 +28,15 @@ public class FoodBonus extends Item {
     @Override
     public int getBonusAmount() {
         return amount;
+    }
+
+    /**
+     * Gives this bonus's food to the player.
+     *
+     * @param player the player collecting this item
+     */
+    @Override
+    public void applyTo(Player player) {
+        player.gain(0, 0, amount, 0, 0);
     }
 }
