@@ -1,10 +1,11 @@
 /**
  * Represents an item that can be found in a square.
- * Items can be food, water, or gold bonuses.
+ * Items can be food, water, or gold bonuses, or traders.
  * Some items are repeating (collectible once per turn),
- * while others are one-time only.
+ * while others are one-time only. Each subclass decides
+ * what collecting it does to the player via applyTo().
  */
-public class Item {
+public abstract class Item {
 
     private String name;
     private boolean repeating;
@@ -63,13 +64,20 @@ public class Item {
 
     /**
      * Returns the bonus amount this item provides.
-     * Subclasses override this to return their specific bonus.
+     * Bonus subclasses override this; used by toString().
      *
-     * @return bonus amount
+     * @return bonus amount, or 0 if the item has none
      */
     public int getBonusAmount() {
         return 0;
     }
+
+    /**
+     * Applies this item's effect to the player who collected it.
+     *
+     * @param player the player collecting this item
+     */
+    public abstract void applyTo(Player player);
 
     /**
      * Collects this item if it is available.
@@ -95,8 +103,16 @@ public class Item {
         taken = false;
     }
 
+    /**
+     * Returns a description such as "food x3 (repeating)".
+     *
+     * @return item description
+     */
     @Override
     public String toString() {
-        return name + " (" + (repeating ? ", repeating" : "") + ")";
+        int amount = getBonusAmount();
+        return name
+            + (amount > 0 ? " x" + amount : "")
+            + (repeating ? " (repeating)" : "");
     }
 }

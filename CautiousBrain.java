@@ -1,18 +1,40 @@
 /**
- * A cautious brain that prioritizes survival.
- * Seeks water first if low, then food, then a trader
- * if resources are getting low. Rests to rebuild strength
- * before it runs out, otherwise takes the cheapest step east.
+ * A cautious brain that prioritizes survival. Each turn it
+ * takes the first of these that applies:
+ * <ol>
+ *   <li>Camp: if standing on a repeating water/food source and
+ *       that resource is below 90% of max (see Brain.shouldCamp),
+ *       rest here to refill and rebuild strength.</li>
+ *   <li>If water is below 50% of max, step toward the closest
+ *       repeating water, else the closest water.</li>
+ *   <li>If food is below 50% of max, step toward the closest
+ *       repeating food, else the closest food.</li>
+ *   <li>If water or food is below 40% of max and the player has
+ *       gold, step toward the closest trader.</li>
+ *   <li>If strength is below 40% of max and resting is safe, rest.</li>
+ *   <li>Take the cheapest safe step east (E, NE, or SE).</li>
+ *   <li>If the way east is blocked only by low strength, rest.</li>
+ *   <li>Sidestep north or south.</li>
+ *   <li>Last resort: rest.</li>
+ * </ol>
  */
 public class CautiousBrain extends Brain {
 
-    private static final int LOW_THRESHOLD = 3;
+    /** Camp until the resource reaches this share of max. */
+    private static final double CAMP_FILL = 0.9;
+
+    /** Water or food below this share of max counts as low. */
+    private static final double LOW_RATIO = 0.5;
+
+    /** Look for a trader when water or food is below this share. */
+    private static final double TRADER_RATIO = 0.4;
 
     /** Rest when strength drops below this fraction of max. */
     private static final double REST_BELOW = 0.4;
 
     /**
      * Makes a move based on a cautious survival strategy.
+     * See the class description for the order of checks.
      *
      * @param player the player being controlled
      */
@@ -21,42 +43,53 @@ public class CautiousBrain extends Brain {
         Vision vision = player.getVision();
         vision.updatePosition(player.getRow(), player.getCol());
 
-        // 1. Seek water if low
-        if (player.getCurrentWater() <= LOW_THRESHOLD) {
+        // 1. Camp at a repeating source until nearly full
+        if (shouldCamp(player, CAMP_FILL)) {
+            camp(player);
+            return;
+        }
+
+        // 2. Seek water if low (repeating sources first)
+        if (player.getCurrentWater() < LOW_RATIO * player.getMaxWater()) {
+            if (tryMove(player, vision.closestRepeatingWater())) return;
             if (tryMove(player, vision.closestWater())) return;
         }
 
-        // 2. Seek food if low
-        if (player.getCurrentFood() <= LOW_THRESHOLD) {
+        // 3. Seek food if low (repeating sources first)
+        if (player.getCurrentFood() < LOW_RATIO * player.getMaxFood()) {
+            if (tryMove(player, vision.closestRepeatingFood())) return;
             if (tryMove(player, vision.closestFood())) return;
         }
 
-        // 3. Seek a trader if water or food is getting low
-        if (player.getCurrentWater() <= LOW_THRESHOLD + 1
-                || player.getCurrentFood() <= LOW_THRESHOLD + 1) {
+        // 4. Seek a trader if water or food is getting low
+        //    (every trader's opening offer costs gold)
+        if (player.getCurrentGold() > 0
+                && (player.getCurrentWater() < TRADER_RATIO * player.getMaxWater()
+                 || player.getCurrentFood()  < TRADER_RATIO * player.getMaxFood())) {
             if (tryMove(player, vision.closestTrader())) return;
         }
 
-        // 4. Rest before strength runs out
+        // 5. Rest before strength runs out
         double strengthRatio =
             (double) player.getCurrentStrength() / player.getMaxStrength();
         if (strengthRatio < REST_BELOW && canRestSafely(player)) {
-            player.rest();
+            rest(player);
             return;
         }
 
-        // 5. Cheapest step east (E, NE, or SE)
+        // 6. Cheapest step east (E, NE, or SE)
         if (moveEastCheapest(player)) return;
 
-        // 6. Blocked: rest to rebuild strength, or step around
-        if (player.getCurrentStrength() < player.getMaxStrength()
-                && canRestSafely(player)) {
-            player.rest();
+        // 7. Blocked: rest only if strength is what blocks the way east
+        if (mustRestForStrength(player)) {
+            rest(player);
             return;
         }
+
+        // 8. Step around
         if (sidestep(player)) return;
 
-        // 7. Last resort
-        player.rest();
+        // 9. Last resort
+        rest(player);
     }
 }

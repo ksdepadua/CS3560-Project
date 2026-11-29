@@ -14,7 +14,7 @@ public class WaterBonus extends Item {
      * @param amount    the amount of water this bonus provides
      */
     public WaterBonus(String name, boolean repeating, Square position, int amount) {
-        super("water", repeating, position);
+        super(name, repeating, position);
         this.amount = amount;
     }
 
@@ -26,5 +26,15 @@ public class WaterBonus extends Item {
     @Override
     public int getBonusAmount() {
         return amount;
+    }
+
+    /**
+     * Gives this bonus's water to the player.
+     *
+     * @param player the player collecting this item
+     */
+    @Override
+    public void applyTo(Player player) {
+        player.gain(0, amount, 0, 0, 0);
     }
 }

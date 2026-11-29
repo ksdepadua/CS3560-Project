@@ -78,11 +78,15 @@ public class Square {
     }
 
     /**
-     * Resets all items in this square (for a new player run).
+     * Resets all items and the trader (if any) in this square
+     * for a new player run.
      */
     public void reset() {
         for (Item item : items) {
             item.reset();
+        }
+        if (trader != null) {
+            trader.reset();
         }
     }
 

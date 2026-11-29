@@ -16,17 +16,26 @@ public class Map {
     private Square[][] gridMap;
 
     // Terrain types: (name, moveCost, waterCost, foodCost)
-    // Costs are kept low so the game is survivable
-    private static final Terrain PLAINS =
+    // Costs are kept low so the game is survivable.
+    // Public so each Difficulty can choose its terrain mix.
+    /** Plains terrain: cheapest to cross. */
+    public static final Terrain PLAINS =
         new Terrain("plains",   1, 1, 1);
-    private static final Terrain MOUNTAIN =
+    /** Mountain terrain: high movement cost. */
+    public static final Terrain MOUNTAIN =
         new Terrain("mountain", 3, 1, 2);
-    private static final Terrain DESERT =
+    /** Desert terrain: high water cost. */
+    public static final Terrain DESERT =
         new Terrain("desert",   2, 2, 1);
-    private static final Terrain SWAMP =
+    /** Swamp terrain: costs extra food. */
+    public static final Terrain SWAMP =
         new Terrain("swamp",    2, 1, 2);
-    private static final Terrain FOREST =
+    /** Forest terrain: a little harder than plains. */
+    public static final Terrain FOREST =
         new Terrain("forest",   2, 1, 1);
+
+    /** Attempts allowed per trader before giving up on placement. */
+    private static final int PLACEMENT_ATTEMPTS_PER_TRADER = 100;
 
     /**
      * Constructs a Map with the given dimensions.
@@ -79,34 +88,14 @@ public class Map {
     }
 
     /**
-     * Populates the map with terrain based on difficulty.
-     * Easy: mostly plains.
-     * Medium: mixed terrain.
-     * Hard: heavy mountains and desert.
+     * Populates the map with terrain, items, and traders using
+     * the settings supplied by the given difficulty.
      *
-     * @param difficulty "easy", "medium", or "hard"
+     * @param difficulty the selected difficulty
      */
-    public void generate(String difficulty) {
+    public void generate(Difficulty difficulty) {
         Random rand = new Random();
-        Terrain[] options;
-
-        switch (difficulty.toLowerCase()) {
-            case "easy":
-                options = new Terrain[]{
-                    PLAINS, PLAINS, PLAINS, FOREST, PLAINS
-                };
-                break;
-            case "hard":
-                options = new Terrain[]{
-                    MOUNTAIN, DESERT, DESERT, SWAMP, MOUNTAIN
-                };
-                break;
-            default:
-                options = new Terrain[]{
-                    PLAINS, FOREST, MOUNTAIN, DESERT, SWAMP
-                };
-                break;
-        }
+        Terrain[] options = difficulty.getTerrainOptions();
 
         for (int y = 0; y < height; y++) {
             for (int x = 0; x < width; x++) {
@@ -120,28 +109,16 @@ public class Map {
 
     /**
      * Places items and traders on the map based on difficulty.
+     * Trader placement retries on squares that already hold a
+     * trader until the requested count is placed or the attempt
+     * limit is reached (so a tiny map cannot loop forever).
      *
-     * @param difficulty the difficulty string
+     * @param difficulty the selected difficulty
      * @param rand       random number generator
      */
-    private void placeItems(String difficulty, Random rand) {
-        int itemCount;
-        int traderCount;
-
-        switch (difficulty.toLowerCase()) {
-            case "easy":
-                itemCount   = (width * height) / 4;
-                traderCount = 4;
-                break;
-            case "hard":
-                itemCount   = (width * height) / 8;
-                traderCount = 1;
-                break;
-            default:
-                itemCount   = (width * height) / 6;
-                traderCount = 2;
-                break;
-        }
+    private void placeItems(Difficulty difficulty, Random rand) {
+        int itemCount   = difficulty.getItemCount(width, height);
+        int traderCount = difficulty.getTraderCount();
 
         for (int i = 0; i < itemCount; i++) {
             int x = rand.nextInt(width);
@@ -153,31 +130,33 @@ public class Map {
 
             if (type == 0) {
                 sq.addItem(
-                    new FoodBonus("Food", repeating, sq, amount)
+                    new FoodBonus("food", repeating, sq, amount)
                 );
             } else if (type == 1) {
                 sq.addItem(
-                    new WaterBonus("Water", repeating, sq, amount)
+                    new WaterBonus("water", repeating, sq, amount)
                 );
             } else {
                 sq.addItem(
                     new GoldBonus(
-                        "Gold", false, sq,
+                        "gold", false, sq,
                         rand.nextInt(5) + 1
                     )
                 );
             }
         }
 
-        for (int i = 0; i < traderCount; i++) {
+        int placed   = 0;
+        int attempts = 0;
+        int maxAttempts = traderCount * PLACEMENT_ATTEMPTS_PER_TRADER;
+        while (placed < traderCount && attempts < maxAttempts) {
+            attempts++;
             int x = rand.nextInt(width);
             int y = rand.nextInt(height);
             Square sq = gridMap[y][x];
             if (!sq.hasTrader()) {
-                Trader trader = rand.nextBoolean()
-                    ? new NiceTrader(sq)
-                    : new StingyTrader(sq);
-                sq.setTrader(trader);
+                sq.setTrader(difficulty.createTrader(sq, rand));
+                placed++;
             }
         }
     }

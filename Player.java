@@ -1,5 +1,3 @@
-import java.util.List;
-
 /**
  * Represents the player attempting to cross the map from
  * west to east. Tracks current and maximum resource levels
@@ -20,8 +18,16 @@ public class Player {
     private Brain brain;
     private Map map;
 
+    /** Water owed from resting, in half units (0 or 1 between rests). */
+    private int halfWaterOwed = 0;
+    /** Food owed from resting, in half units (0 or 1 between rests). */
+    private int halfFoodOwed  = 0;
+
     /** Max rounds of negotiation per trader visit. */
     private static final int MAX_TRADE_ROUNDS = 3;
+
+    /** Strength regained by resting for one turn. */
+    private static final int REST_STRENGTH_GAIN = 2;
 
     /**
      * Constructs a Player with the given starting values.
@@ -195,19 +201,8 @@ public class Player {
      * @return true if the move was successful
      */
     public boolean move(Direction direction) {
-        int newRow = row;
-        int newCol = col;
-
-        switch (direction) {
-            case NORTH:     newRow--;           break;
-            case SOUTH:     newRow++;           break;
-            case EAST:      newCol++;           break;
-            case WEST:      newCol--;           break;
-            case NORTHEAST: newRow--; newCol++; break;
-            case NORTHWEST: newRow--; newCol--; break;
-            case SOUTHEAST: newRow++; newCol++; break;
-            case SOUTHWEST: newRow++; newCol--; break;
-        }
+        int newRow = row + direction.getDRow();
+        int newCol = col + direction.getDCol();
 
         if (newRow < 0 || newRow >= map.getHeight()
                 || newCol < 0 || newCol >= map.getWidth()) {
@@ -236,24 +231,62 @@ public class Player {
 
     /**
      * The player stays in the current square for one turn.
-     * Regains 2 strength, uses half water and food cost.
+     * Regains 2 strength and uses water and food at half the
+     * square's normal rate.
+     *
+     * Half costs are tracked in half units so nothing is rounded
+     * away. Resting owes half of each cost, which is the square's
+     * full cost counted in half units, so that cost is added to the
+     * owed counter (halfWaterOwed / halfFoodOwed). Whole units
+     * (owed / 2) are spent now, and the leftover half (owed % 2)
+     * carries over to the next rest, even if the player moves
+     * in between.
+     * So a cost of 1 is charged every other rest, a cost of 2 is
+     * charged 1 per rest, and a cost of 3 alternates 1 and 2.
      */
     public void rest() {
-        Square current = map.getSquare(col, row);
-        Terrain t = current.getTerrain();
-        int halfWater = (int) Math.ceil(t.getWaterCost() / 2.0);
-        int halfFood  = (int) Math.ceil(t.getFoodCost()  / 2.0);
-        spend(0, halfWater, halfFood, 0, 0);
-        gain(2, 0, 0, 0, 0);
+        Terrain t  = map.getSquare(col, row).getTerrain();
+        int water  = restWaterCost();
+        int food   = restFoodCost();
+        // keep the leftover half unit (0 or 1) for next time
+        halfWaterOwed += t.getWaterCost() - 2 * water;
+        halfFoodOwed  += t.getFoodCost()  - 2 * food;
+        spend(0, water, food, 0, 0);
+        gain(REST_STRENGTH_GAIN, 0, 0, 0, 0);
         Display.printEvent(
             "Rested at (" + col + "," + row + ")"
         );
     }
 
     /**
+     * Returns exactly how much water the next rest() in the
+     * current square will charge, given the half unit owed
+     * from earlier rests.
+     *
+     * @return water the next rest will spend
+     */
+    public int restWaterCost() {
+        Terrain t = map.getSquare(col, row).getTerrain();
+        return (halfWaterOwed + t.getWaterCost()) / 2;
+    }
+
+    /**
+     * Returns exactly how much food the next rest() in the
+     * current square will charge, given the half unit owed
+     * from earlier rests.
+     *
+     * @return food the next rest will spend
+     */
+    public int restFoodCost() {
+        Terrain t = map.getSquare(col, row).getTerrain();
+        return (halfFoodOwed + t.getFoodCost()) / 2;
+    }
+
+    /**
      * Returns whether the player can enter the given square
-     * and still have at least 1 strength, water, and food left.
-     * (Reaching 0 of anything counts as dead.)
+     * and still have at least 1 water and food left.
+     * Strength only has to cover the movement cost: running out
+     * of strength is not death, the player just has to rest.
      *
      * @param square the target square
      * @return true if the player can enter
@@ -261,7 +294,7 @@ public class Player {
     public boolean canEnter(Square square) {
         if (square == null) return false;
         Terrain t = square.getTerrain();
-        return currentStrength > t.getMovementCost()
+        return currentStrength >= t.getMovementCost()
             && currentWater    > t.getWaterCost()
             && currentFood     > t.getFoodCost();
     }
@@ -270,29 +303,17 @@ public class Player {
 
     /**
      * Collects all available bonus items in the given square.
-     * Traders are skipped here; takeTurn() handles them.
+     * Each item applies its own effect to the player.
+     * Traders are not in the item list; takeTurn() handles them.
      *
      * @param square the square to collect from
      */
     public void collectItems(Square square) {
-        List<Item> items = square.getItems();
-        for (Item item : items) {
-            if (item instanceof Trader) {
-                continue;
+        for (Item item : square.getItems()) {
+            if (item.collect()) {
+                item.applyTo(this);
+                Display.printEvent("Collected: " + item);
             }
-            if (!item.collect()) {
-                continue;               // already taken
-            }
-
-            int amount = item.getBonusAmount();
-            if (item instanceof FoodBonus) {
-                gain(0, 0, amount, 0, 0);
-            } else if (item instanceof WaterBonus) {
-                gain(0, amount, 0, 0, 0);
-            } else if (item instanceof GoldBonus) {
-                gain(0, 0, 0, amount, 0);
-            }
-            Display.printEvent("Collected: " + item);
         }
     }
 
@@ -348,14 +369,15 @@ public class Player {
     }
 
     /**
-     * Returns whether the player is dead (out of resources).
+     * Returns whether the player is dead (out of water or food).
+     * Running out of strength is not death: the player just
+     * cannot move and must rest.
      *
-     * @return true if any resource is at zero or below
+     * @return true if water or food is at zero or below
      */
     public boolean isDead() {
-        return currentStrength <= 0
-            || currentWater    <= 0
-            || currentFood     <= 0;
+        return currentWater <= 0
+            || currentFood  <= 0;
     }
 
     // --- Getters ---
