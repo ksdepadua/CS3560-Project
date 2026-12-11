@@ -54,17 +54,22 @@ public class GoalOrientedBrain extends Brain {
             }
             // 1b. Water (repeating sources first)
             if (waterCritical) {
-                if (tryMove(player, vision.closestRepeatingWater())) return;
-                if (tryMove(player, vision.closestWater())) return;
+                if (tryMove(player, vision.closestRepeatingWater(),
+                        "Water critical (below 25%), heading to repeating water")) return;
+                if (tryMove(player, vision.closestWater(),
+                        "Water critical (below 25%), heading to the closest water")) return;
             }
             // 1c. Food (repeating sources first)
             if (foodCritical) {
-                if (tryMove(player, vision.closestRepeatingFood())) return;
-                if (tryMove(player, vision.closestFood())) return;
+                if (tryMove(player, vision.closestRepeatingFood(),
+                        "Food critical (below 25%), heading to repeating food")) return;
+                if (tryMove(player, vision.closestFood(),
+                        "Food critical (below 25%), heading to the closest food")) return;
             }
             // 1d. Trader (only worth it with gold to pay)
             if (player.getCurrentGold() > 0
-                    && tryMove(player, vision.closestTrader())) return;
+                    && tryMove(player, vision.closestTrader(),
+                        "Supplies critical, heading to a trader")) return;
         }
 
         // 2. Cheapest step east (E, NE, or SE)
@@ -72,7 +77,7 @@ public class GoalOrientedBrain extends Brain {
 
         // 3. Blocked: rest only if strength is what blocks the way east
         if (mustRestForStrength(player)) {
-            rest(player);
+            rest(player, "Too weak to step east, resting");
             return;
         }
 
@@ -80,6 +85,6 @@ public class GoalOrientedBrain extends Brain {
         if (sidestep(player)) return;
 
         // 5. Last resort
-        rest(player);
+        rest(player, "No safe move, resting in place");
     }
 }
