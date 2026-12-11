@@ -224,7 +224,7 @@ public class Player {
         vision.updatePosition(row, col);    // keep Vision in sync
         Display.printEvent(
             "Moved " + direction +
-            " to (" + col + "," + row + ")"
+            " to (" + col + "," + row + "), entering " + t
         );
         return true;
     }
@@ -254,7 +254,9 @@ public class Player {
         spend(0, water, food, 0, 0);
         gain(REST_STRENGTH_GAIN, 0, 0, 0, 0);
         Display.printEvent(
-            "Rested at (" + col + "," + row + ")"
+            "Rested at (" + col + "," + row + ") on " + t.getTerrainName()
+            + ": +" + REST_STRENGTH_GAIN + " strength, -" + water
+            + " water, -" + food + " food"
         );
     }
 

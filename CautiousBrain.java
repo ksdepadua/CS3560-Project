@@ -51,14 +51,18 @@ public class CautiousBrain extends Brain {
 
         // 2. Seek water if low (repeating sources first)
         if (player.getCurrentWater() < LOW_RATIO * player.getMaxWater()) {
-            if (tryMove(player, vision.closestRepeatingWater())) return;
-            if (tryMove(player, vision.closestWater())) return;
+            if (tryMove(player, vision.closestRepeatingWater(),
+                    "Water below 50%, heading to repeating water")) return;
+            if (tryMove(player, vision.closestWater(),
+                    "Water below 50%, heading to the closest water")) return;
         }
 
         // 3. Seek food if low (repeating sources first)
         if (player.getCurrentFood() < LOW_RATIO * player.getMaxFood()) {
-            if (tryMove(player, vision.closestRepeatingFood())) return;
-            if (tryMove(player, vision.closestFood())) return;
+            if (tryMove(player, vision.closestRepeatingFood(),
+                    "Food below 50%, heading to repeating food")) return;
+            if (tryMove(player, vision.closestFood(),
+                    "Food below 50%, heading to the closest food")) return;
         }
 
         // 4. Seek a trader if water or food is getting low
@@ -66,14 +70,15 @@ public class CautiousBrain extends Brain {
         if (player.getCurrentGold() > 0
                 && (player.getCurrentWater() < TRADER_RATIO * player.getMaxWater()
                  || player.getCurrentFood()  < TRADER_RATIO * player.getMaxFood())) {
-            if (tryMove(player, vision.closestTrader())) return;
+            if (tryMove(player, vision.closestTrader(),
+                    "Water or food below 40%, heading to a trader")) return;
         }
 
         // 5. Rest before strength runs out
         double strengthRatio =
             (double) player.getCurrentStrength() / player.getMaxStrength();
         if (strengthRatio < REST_BELOW && canRestSafely(player)) {
-            rest(player);
+            rest(player, "Strength below 40%, resting to recover");
             return;
         }
 
@@ -82,7 +87,7 @@ public class CautiousBrain extends Brain {
 
         // 7. Blocked: rest only if strength is what blocks the way east
         if (mustRestForStrength(player)) {
-            rest(player);
+            rest(player, "Too weak to step east, resting");
             return;
         }
 
@@ -90,6 +95,6 @@ public class CautiousBrain extends Brain {
         if (sidestep(player)) return;
 
         // 9. Last resort
-        rest(player);
+        rest(player, "No safe move, resting in place");
     }
 }

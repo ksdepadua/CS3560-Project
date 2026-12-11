@@ -39,7 +39,7 @@ public abstract class Brain {
     protected boolean moveEastCheapest(Player player) {
         return moveCheapest(player, new Direction[] {
             Direction.EAST, Direction.NORTHEAST, Direction.SOUTHEAST
-        });
+        }, "Heading east by the cheapest safe step");
     }
 
     /**
@@ -52,7 +52,7 @@ public abstract class Brain {
     protected boolean sidestep(Player player) {
         return moveCheapest(player, new Direction[] {
             Direction.NORTH, Direction.SOUTH
-        });
+        }, "No safe step east, so stepping around");
     }
 
     /**
@@ -61,9 +61,11 @@ public abstract class Brain {
      *
      * @param player  the player to move
      * @param options directions to choose from
+     * @param reason  why the brain chose this move, shown in the turn log
      * @return true if the player moved
      */
-    private boolean moveCheapest(Player player, Direction[] options) {
+    private boolean moveCheapest(Player player, Direction[] options,
+                                 String reason) {
         Direction best = null;
         int bestCost = Integer.MAX_VALUE;
 
@@ -82,6 +84,7 @@ public abstract class Brain {
         if (best == null) {
             return false;
         }
+        logDecision(reason);
         player.move(best);
         campTurns = 0;
         return true;
@@ -105,14 +108,16 @@ public abstract class Brain {
      *
      * @param player the player to move
      * @param path   the path to follow (may be null)
+     * @param reason why the brain chose this path, shown in the turn log
      * @return true if the player moved
      */
-    protected boolean tryMove(Player player, Path path) {
+    protected boolean tryMove(Player player, Path path, String reason) {
         if (path == null || path.getPath().isEmpty()) {
             return false;
         }
         Direction next = path.getPath().get(0);
         if (MapUtils.isSafeMove(player, next)) {
+            logDecision(reason);
             player.move(next);
             campTurns = 0;
             return true;
@@ -125,10 +130,24 @@ public abstract class Brain {
      * or as a last resort). Ends any camping streak.
      *
      * @param player the player who rests
+     * @param reason why the brain chose to rest, shown in the turn log
      */
-    protected void rest(Player player) {
+    protected void rest(Player player, String reason) {
+        logDecision(reason);
         campTurns = 0;
         player.rest();
+    }
+
+    /**
+     * Adds the brain's reason for this turn's action to the turn log,
+     * so the output shows why the player did what it did. Called only
+     * once an action is certain, so the log never shows a plan that
+     * was not carried out.
+     *
+     * @param reason the reason for the action
+     */
+    protected void logDecision(String reason) {
+        Display.printEvent("Decision: " + reason);
     }
 
     // ---------- Camping at repeating sources ----------
@@ -195,11 +214,11 @@ public abstract class Brain {
         boolean waterHere = hasRepeating(here, WaterBonus.class);
         boolean foodHere  = hasRepeating(here, FoodBonus.class);
         if (waterHere && foodHere) {
-            Display.printEvent("Camping at an oasis (repeating water and food)");
+            logDecision("Camping at an oasis (repeating water and food)");
         } else if (waterHere) {
-            Display.printEvent("Camping at a stream (repeating water)");
+            logDecision("Camping at a stream (repeating water)");
         } else {
-            Display.printEvent("Camping by a herd (repeating food)");
+            logDecision("Camping by a herd (repeating food)");
         }
         player.rest();
         campTurns++;

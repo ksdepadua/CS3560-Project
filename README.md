@@ -6,20 +6,43 @@ A text-based survival game built for CS3560. The player starts on the west edge 
 
 ## How to Run
 
+Requires Java 8 or later.
+
 ```bash
-# Clone the repository
 git clone https://github.com/ksdepadua/CS3560-Project.git
 cd CS3560-Project
 
-# Run the program (update filename to match your main file)
-python main.py
+javac *.java
+java Main
 ```
 
-When the program starts it will ask for:
-- **Map size** (width and height)
-- **Difficulty** (Easy, Medium, or Hard)
+From the submission ZIP, the Java files are in `src/`:
 
-The game then creates the map, places terrain, items, and traders, and sends the player across.
+```bash
+unzip CS3560_WSS_Submission.zip
+cd CS3560_WSS_Submission/src
+javac *.java
+java Main
+```
+
+When the program starts it asks for:
+- **Map size** (width and height; 20 by 10 is a good start)
+- **Difficulty** (Easy, Medium, or Hard)
+- **Vision** (Cautious, Wide, or Random)
+- **Brain** (Cautious, Goal-Oriented, or Random)
+
+The game then creates the map, places terrain, items, and traders, and sends the player across. Type `n` to play the next turn or `q` to quit. Each turn's log shows the brain's decision, the square and terrain entered, items collected, and any trade.
+
+`sample_output.txt` is a full recorded game.
+
+### Tests
+
+```bash
+java SmokeTest        # plays all 12 difficulty/vision/brain combinations
+java RestAndCampTest  # checks the resting and camping rules
+```
+
+---
 
 ## Class Overview
 
@@ -53,31 +76,13 @@ Looks at neighboring squares and returns `Path` objects. Methods include:
 - `easiestPath()`
 - `secondClosestFood()`, `secondClosestWater()`, `secondClosestGold()`, `secondClosestTrader()`
 
-Subclasses have different scopes of visibility.
+Subclasses have different scopes of visibility: `CautiousVision` sees only north, south, and east; `WideVision` sees all 8 neighboring squares.
 
 ### Brain (`CautiousBrain`, `GoalOrientedBrain`)
-Decides what the player does each turn. Calls `Vision` to find nearby options, evaluates the player's current resource levels, then tells the player to move, rest, or trade.
+Decides what the player does each turn. Calls `Vision` to find nearby options, evaluates the player's current resource levels, then tells the player to move, rest, or camp on a repeating water or food source. `CautiousBrain` keeps resources topped up; `GoalOrientedBrain` heads east and only detours when supplies are critical.
 
 ### Path
 A short sequence of moves (e.g. MoveNorth, MoveEast) returned by `Vision`. Includes a summary of movement, water, and food cost.
-
----
-
-## Diagrams
-
-All design diagrams are located in the `/diagrams` folder:
-
-| Diagram | Description |
-|---|---|
-| Class Diagram | All classes, attributes, methods, and relationships |
-| Player State Diagram | Player lifecycle from initialization to escaped/dead |
-| Brain State Diagram | How the Brain decides each turn |
-| Trader State Diagram | Trader responses to offers and counteroffers |
-| Game State Diagram | Overall game flow from setup to win/game over |
-| Vision State Diagram | How Vision searches for and returns the best path |
-| Activity Diagram | Player's turn broken down step by step |
-| Use Case: Move Squares | Sequence model for player movement |
-| Use Case: Trade | Sequence model for a trader interaction |
 
 ---
 
